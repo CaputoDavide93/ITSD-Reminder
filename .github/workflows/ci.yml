@@ -9,18 +9,31 @@ permissions:
   contents: read
 
 jobs:
+  # The required check; keep its name. Python 3.13 is the oldest supported version.
   lint:
     name: Ruff lint + tests
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.13", "3.15"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.13"
+      - name: Install dependencies
+        run: |
+          pip install --require-hashes -r requirements.lock.txt
+          pip install ruff pytest pillow
+      - name: Check (ruff, pytest, diagrams)
+        run: make check PYTHON=python
+
+  # The Dockerfile's Python version.
+  python-315:
+    name: Tests on Python 3.15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
       - name: Install dependencies
         run: |
           pip install --require-hashes -r requirements.lock.txt
