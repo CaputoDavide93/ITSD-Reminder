@@ -36,7 +36,7 @@ If the HelpDesk bot replies to every ticket the moment it is posted, the bot has
 
 ## Everyone gets reminded twice
 
-Another reminder is running, for example the ITSD Classifier with `REMINDER_ENABLED=true`. Run only one.
+A second reminder bot watches the same channel, or two copies of this container run against it. Run only one.
 
 ## The container is `unhealthy`
 
