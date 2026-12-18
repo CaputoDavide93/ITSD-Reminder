@@ -31,7 +31,7 @@ This bot asks for you. It watches one Slack channel. When a message is older tha
 | Repeats itself on the same ticket | No: bot user ID check plus a JSON log of reminded threads | Easily | On every run |
 | Needs something running | One small container | No | No |
 
-The trade-off: you need a Slack app, a bot token and a container that stays up. The bot also treats a HelpDesk bot reply as proof a ticket was handled, so it only suits setups where that bot answers every processed ticket.
+This is a self-hosted template: you create the Slack app and run the container yourself, and nothing here points at a running service. The trade-off: you need a Slack app, a bot token and a container that stays up. The bot also treats a HelpDesk bot reply as proof a ticket was handled, so it only suits setups where that bot answers every processed ticket.
 
 ---
 
@@ -53,7 +53,7 @@ You need Docker with Compose, a Slack app with a bot token, the ID of the channe
 3. **Check it.** `docker compose ps` shows `healthy` after about a minute, and `docker compose logs -f` shows `Configuration validated successfully`.
 
 > [!NOTE]
-> If you also run the **ITSD Classifier** with its built-in reminder enabled (`REMINDER_ENABLED=true`), don't run this bot as well. Every thread would be reminded twice.
+> Run one instance per channel. Two reminder bots watching the same channel would remind every thread twice.
 
 ---
 
