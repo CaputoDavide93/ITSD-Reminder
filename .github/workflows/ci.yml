@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   lint:
-    name: Ruff lint + tests (Python ${{ matrix.python }})
+    name: Ruff lint + tests
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
