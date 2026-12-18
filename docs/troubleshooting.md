@@ -22,7 +22,7 @@ The app lacks a permission. Add `channels:history` and `chat:write`, reinstall t
 
 Work down this list. A message is reminded only when all of these hold:
 
-1. It was posted today, in UTC.
+1. It was posted within the last `AGE_THRESHOLD_SECONDS` plus one `CHECK_INTERVAL_HOURS`.
 2. It is a top-level message from a person, not a bot and not a reply.
 3. It is older than `AGE_THRESHOLD_SECONDS` (default 3 hours).
 4. The HelpDesk bot has not replied in its thread, and this bot has not either.

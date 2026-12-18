@@ -30,7 +30,7 @@ It works with any setup where a bot replies in the thread once a ticket is proce
 
 ## Does it remind about tickets from yesterday?
 
-No. It reads messages posted since 00:00 UTC today. See [what it does not cover](how-it-works.md#what-it-does-not-cover).
+No. It reads messages posted within the last `AGE_THRESHOLD_SECONDS` plus one `CHECK_INTERVAL_HOURS`. See [what it does not cover](how-it-works.md#what-it-does-not-cover).
 
 ## Can it watch more than one channel?
 
