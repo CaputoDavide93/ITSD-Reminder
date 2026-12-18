@@ -34,4 +34,4 @@ Run `make check` before and after every change; CI runs the same gate.
 
 ## Do not change (runtime identifiers)
 
-Environment variables (`SLACK_BOT_TOKEN`, `CHANNEL_ID`, `HELPDESK_BOT_ID`, `AGE_THRESHOLD_SECONDS`, `CHECK_INTERVAL_HOURS`, `REMINDER_LOG_FILE`, `REMINDER_MESSAGE`, `HEARTBEAT_FILE`); the heartbeat path `/tmp/itsd-reminder.heartbeat` read by both health checks; the reminder log format; the container name `itsd-reminder-bot` and image name `itsd-reminder`.
+Environment variables (`SLACK_BOT_TOKEN`, `CHANNEL_ID`, `HELPDESK_BOT_ID`, `AGE_THRESHOLD_SECONDS`, `CHECK_INTERVAL_HOURS`, `REMINDER_LOG_FILE`, `REMINDER_MESSAGE`, `HEARTBEAT_FILE`, `DRY_RUN`); the heartbeat path `/tmp/itsd-reminder.heartbeat` read by both health checks; the reminder log format; the container name `itsd-reminder-bot` and image name `itsd-reminder`.

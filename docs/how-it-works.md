@@ -12,11 +12,13 @@ The bot is one Python loop in `src/main.py`. It calls the Slack Web API and keep
 Every `CHECK_INTERVAL_HOURS` hours (default 2) the bot runs these steps.
 
 1. **Fetch recent messages.** It reads the channel history from `AGE_THRESHOLD_SECONDS` plus one `CHECK_INTERVAL_HOURS` ago (3 hours plus 2 hours by default), following Slack's pagination cursor until it has everything.
-2. **Drop what it should ignore.** A message is skipped if it came from a bot (`bot_message` subtype or a `bot_id`), has no `user`, is a reply inside a thread, is younger than `AGE_THRESHOLD_SECONDS`, or is already in the log.
+2. **Drop what it should ignore.** A message is skipped if it came from a bot (a `bot_id`), has no `user`, is a system event (any subtype other than a plain message, `file_share` or `me_message`, so joins and pins are ignored), is a reply inside a thread, is younger than `AGE_THRESHOLD_SECONDS`, or is already in the log.
 3. **Read the thread.** For each remaining message it fetches the thread's replies.
 4. **Decide.** If any reply has `bot_id` equal to `HELPDESK_BOT_ID`, the ticket counts as handled. If any reply came from the bot's own user ID, it was already reminded. Either way the thread goes into the log and nothing is posted.
 5. **Remind.** Otherwise it posts `REMINDER_MESSAGE` in the thread, with `{user}` replaced by the author's ID, and logs the thread.
-6. **Save the log.** The set of reminded thread timestamps is written to `REMINDER_LOG_FILE` at the end of the check.
+6. **Save the log.** The set of reminded thread timestamps is written to `REMINDER_LOG_FILE` at the end of the check, also when the check stops part-way.
+
+With `DRY_RUN=1` or `--dry-run`, step 5 prints `Dry run: would remind ...` instead of posting, and step 6 writes nothing. When Slack answers 429 the client waits as told and retries (up to two times). Any other error ends only that check; the loop tries again after the interval.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/reminder-loop-dark.svg">

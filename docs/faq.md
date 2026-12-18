@@ -44,6 +44,14 @@ In `./data/reminded_messages.json` on the host, mounted at `/app/data`. It holds
 
 The container runs as a non-root user, installs hash-pinned dependencies and takes credentials only from environment variables. To report a vulnerability, follow [SECURITY.md](../SECURITY.md).
 
+## Can I try it without posting anything?
+
+Yes. `docker compose run --rm itsd-reminder python src/main.py --once --dry-run` runs one check, prints `Dry run: would remind <@U...> in thread ...` for each ticket it would nudge, and exits. It posts nothing and does not write the log, so a later real run still reminds those tickets. `DRY_RUN=1` in `.env` does the same for the running bot.
+
+## Does it remind people who join the channel, or about pinned messages?
+
+No. Only ordinary messages (and file shares) from people count as tickets. Joins, pins and other system events are skipped.
+
 ## What does it cost?
 
 Nothing. It is MIT licensed, and it uses the Slack Web API with your own app.
