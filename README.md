@@ -6,7 +6,7 @@
 
 **A Slack bot that reminds people to pick a category on their IT Service Desk ticket, once, in the ticket's thread**
 
-![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.13%2B-3776AB?logo=python&logoColor=white)
 ![Slack](https://img.shields.io/badge/Slack-Web%20API-4A154B?logo=slack&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
@@ -35,6 +35,18 @@ This is a self-hosted template: you create the Slack app and run the container y
 
 ---
 
+## 🎯 When to use this, and when not to
+
+**Use it when** tickets are plain messages in one public Slack channel, a HelpDesk bot replies in each ticket's thread once it has processed the ticket, and you want a single nudge to the author for the ones it has not.
+
+**Do not use it when:**
+
+- Your help desk posts no bot reply in the thread. The bot cannot tell a handled ticket from an unhandled one, so it would remind every ticket.
+- You need to know whether a category was really chosen. It never reads categories.
+- You want repeated escalation, several channels in one process, or private-channel support. It sends one reminder per ticket, watches one channel, and private channels are unverified.
+
+---
+
 ## 🚀 Quick Start
 
 You need Docker with Compose, a Slack app with a bot token, the ID of the channel, and the ID of your HelpDesk bot. [docs/setup.md](docs/setup.md) walks through each of those.
@@ -46,11 +58,16 @@ You need Docker with Compose, a Slack app with a bot token, the ID of the channe
    cp .env.example .env
    nano .env   # SLACK_BOT_TOKEN, CHANNEL_ID, HELPDESK_BOT_ID
    ```
-2. **Start it.**
+2. **Try it without posting anything.** A dry run reads your channel and prints who it would remind, but posts nothing and writes no log.
+   ```bash
+   docker compose run --rm itsd-reminder python src/main.py --once --dry-run
+   ```
+   Lines like `Dry run: would remind <@U...> in thread ...` mean it works. If none appear, no message in the channel is old enough yet (see [troubleshooting](docs/troubleshooting.md#no-reminders-appear)).
+3. **Start it for real.**
    ```bash
    docker compose up -d
    ```
-3. **Check it.** `docker compose ps` shows `healthy` after about a minute, and `docker compose logs -f` shows `Configuration validated successfully`.
+4. **Check it.** `docker compose ps` shows `healthy` after about a minute, and `docker compose logs -f` shows `Configuration validated successfully`.
 
 > [!NOTE]
 > Run one instance per channel. Two reminder bots watching the same channel would remind every thread twice.
@@ -66,6 +83,9 @@ You need Docker with Compose, a Slack app with a bot token, the ID of the channe
 | 🤖 | Respects the HelpDesk bot | Skips any thread the HelpDesk bot (`HELPDESK_BOT_ID`) has already replied to |
 | 🔄 | Never reminds twice | Skips threads where its own bot user already replied (matched on user ID, so changing `REMINDER_MESSAGE` never breaks it) and keeps a JSON log of reminded threads |
 | 📜 | Covers busy days | Follows `conversations.history` pagination, so days beyond 200 messages are covered |
+| 🧪 | Dry run | `DRY_RUN=1` or `--dry-run` prints who would be reminded and posts nothing; `--once` runs one check and exits |
+| 🛡️ | Ignores system events | Joins, pins and other non-ticket messages are never reminded |
+| ⏳ | Rides out rate limits | Waits and retries when Slack answers 429; a failed check is logged and retried at the next interval instead of stopping the bot |
 | ✏️ | Your wording | `REMINDER_MESSAGE` sets the text; `{user}` becomes the author's mention |
 | ❤️ | Real health check | The loop touches a heartbeat file; the container is unhealthy if it goes stale |
 | 🐳 | Docker ready | Image builds for Intel and Apple Silicon; compose file sets resource limits and log rotation |
@@ -97,9 +117,8 @@ Each check, end to end:
 
 | Item | Status |
 |---|---|
-| Python 3.13 | Pinned in the Dockerfile and in CI, which runs ruff, pytest and the diagram check |
-| Python 3.14 | `make check` passes on macOS |
-| Docker image | Builds and runs on Docker 29 on macOS (Apple Silicon) |
+| Python 3.13 and 3.15 | CI runs ruff, pytest and the diagram check on both |
+| Docker image | Built on Python 3.15; builds and runs on Docker 29 on macOS (Apple Silicon) |
 | Linux hosts, Intel image | Unverified here |
 | Slack | Public channels. Private channels, Enterprise Grid and Slack Connect channels are unverified |
 | Live workspace | The Slack client is mocked in the test suite. A run against a real workspace is unverified in this repository's checks |
@@ -120,6 +139,7 @@ Copy [.env.example](.env.example) to `.env`. Never commit `.env`.
 | `AGE_THRESHOLD_SECONDS` | No | `10800` | Age a message must reach before a reminder (3 hours) |
 | `CHECK_INTERVAL_HOURS` | No | `2` | Hours between checks |
 | `REMINDER_LOG_FILE` | No | `/app/data/reminded_messages.json` | JSON file of already-reminded threads |
+| `DRY_RUN` | No | off | `1`, `true`, `yes` or `on` prints what would be posted and posts nothing; the log is not written |
 | `REMINDER_MESSAGE` | No | Built-in message | Reminder text; `{user}` is replaced with the author's mention |
 | `HEARTBEAT_FILE` | No | `/tmp/itsd-reminder.heartbeat` | File the loop touches; the health check fails if it is older than 30 minutes |
 
@@ -137,6 +157,8 @@ docker compose down             # stop
 docker compose up -d --build    # rebuild after code changes
 ```
 
+Both modes take two flags: `--once` runs a single check and exits, `--dry-run` posts nothing and writes no log (the same as `DRY_RUN=1`).
+
 To run it without Docker:
 
 ```bash
@@ -146,7 +168,7 @@ pip install --require-hashes -r requirements.lock.txt
 export SLACK_BOT_TOKEN="xoxb-your-token"
 export CHANNEL_ID="C0XXXXXXXXX"
 export HELPDESK_BOT_ID="B0XXXXXXXXX"
-python src/main.py
+python src/main.py --once --dry-run   # look first; drop the flags to run for real
 ```
 
 Outside Docker, set `REMINDER_LOG_FILE` to a path you can write, because the default is `/app/data/reminded_messages.json`.

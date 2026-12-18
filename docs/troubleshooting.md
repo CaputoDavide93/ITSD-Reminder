@@ -22,6 +22,7 @@ The app lacks a permission. Add `channels:history` and `chat:write`, reinstall t
 
 Work down this list. A message is reminded only when all of these hold:
 
+0. It is not a system message such as a channel join, and the bot is not in dry-run mode (`DRY_RUN` unset, no `--dry-run`). A dry run prints `would remind` lines instead of posting.
 1. It was posted within the last `AGE_THRESHOLD_SECONDS` plus one `CHECK_INTERVAL_HOURS`.
 2. It is a top-level message from a person, not a bot and not a reply.
 3. It is older than `AGE_THRESHOLD_SECONDS` (default 3 hours).
@@ -29,6 +30,10 @@ Work down this list. A message is reminded only when all of these hold:
 5. The next check has run. Checks happen every `CHECK_INTERVAL_HOURS` (default 2).
 
 If the HelpDesk bot replies to every ticket the moment it is posted, the bot has nothing to remind. If `HELPDESK_BOT_ID` does not match, see the next item.
+
+## `Check failed, will retry at the next interval`
+
+A network or Slack error that is not an API error stopped one check. The bot keeps running and tries again at the next interval. If it repeats every time, check the host's network and Slack's status page.
 
 ## Reminders on tickets that are already handled
 

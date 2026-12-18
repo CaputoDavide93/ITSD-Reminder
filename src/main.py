@@ -1,3 +1,4 @@
+import argparse
 import json
 import os
 import sys
@@ -6,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
+from slack_sdk.http_retry.builtin_handlers import RateLimitErrorRetryHandler
 
 # === CONFIGURATION (loaded from environment variables) ===
 SLACK_BOT_TOKEN = os.environ.get("SLACK_BOT_TOKEN")
@@ -31,6 +33,8 @@ REMINDER_LOG_FILE = os.environ.get("REMINDER_LOG_FILE", "/app/data/reminded_mess
 HELPDESK_BOT_ID = os.environ.get("HELPDESK_BOT_ID")
 CHECK_INTERVAL_HOURS = _env_number("CHECK_INTERVAL_HOURS", "2", float)  # Default: 2 hours
 HEARTBEAT_FILE = os.environ.get("HEARTBEAT_FILE", "/tmp/itsd-reminder.heartbeat")
+# Dry run: read from Slack, print what would be posted, post nothing and log nothing.
+DRY_RUN = os.environ.get("DRY_RUN", "").strip().lower() in ("1", "true", "yes", "on")
 REMINDER_MESSAGE = os.environ.get(
     "REMINDER_MESSAGE",
     "👋 Hi <@{user}>, you've started a ticket but forgot the category! Help us help you, select one to get things moving."
@@ -59,6 +63,12 @@ def validate_config():
 validate_config()
 
 client = WebClient(token=SLACK_BOT_TOKEN)
+# Wait and retry when Slack answers 429 (Retry-After), instead of failing the thread.
+client.retry_handlers.append(RateLimitErrorRetryHandler(max_retry_count=2))
+
+# A message with any other subtype (channel_join, pinned_item, ...) is a system
+# event, not a ticket, and must never be reminded.
+TICKET_SUBTYPES = {None, "file_share", "me_message"}
 
 _bot_user_id = None
 
@@ -143,6 +153,7 @@ def check_and_remind():
     fetch_start = get_fetch_start_unix()
     cutoff_time = get_cutoff_unix()
     reminded = load_reminded_messages()
+    known = len(reminded)
 
     try:
         bot_user_id = get_bot_user_id()
@@ -151,8 +162,8 @@ def check_and_remind():
             ts = float(message["ts"])
             thread_ts = message["ts"]
 
-            # Skip bot messages or replies
-            if "subtype" in message and message["subtype"] == "bot_message":
+            # Skip bot messages, system events and replies
+            if message.get("subtype") not in TICKET_SUBTYPES:
                 continue
             if "bot_id" in message or "user" not in message:
                 continue
@@ -188,6 +199,10 @@ def check_and_remind():
                 reminded.add(thread_ts)
                 continue
 
+            if DRY_RUN:
+                print(f"🧪 Dry run: would remind <@{user}> in thread {thread_ts}")
+                continue
+
             print(f"⏰ Sending reminder for thread: {thread_ts}")
             try:
                 client.chat_postMessage(
@@ -201,14 +216,37 @@ def check_and_remind():
                 if e.response['error'] == "cannot_reply_to_message":
                     reminded.add(thread_ts)  # Prevent retrying
 
-        save_reminded_messages(reminded)
-
     except SlackApiError as e:
         print(f"Slack API Error: {e.response['error']}")
+    finally:
+        # Save even after a failure part-way, so threads already reminded are not re-checked.
+        if len(reminded) != known and not DRY_RUN:
+            save_reminded_messages(reminded)
+
+
+def run_check():
+    """One check that cannot take the loop down: a network blip is logged and retried next time."""
+    try:
+        check_and_remind()
+    except Exception as e:  # noqa: BLE001 - the loop must outlive any single failed check
+        print(f"Check failed, will retry at the next interval: {type(e).__name__}: {e}")
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Remind Slack ticket authors to pick a category.")
+    parser.add_argument("--once", action="store_true", help="run one check and exit")
+    parser.add_argument(
+        "--dry-run", action="store_true",
+        help="read from Slack but post nothing and write no log (same as DRY_RUN=1)")
+    return parser.parse_args(argv)
 
 
 if __name__ == "__main__":
+    args = parse_args()
+    DRY_RUN = DRY_RUN or args.dry_run
     print("🤖 ITSD Reminder Bot starting...")
+    if DRY_RUN:
+        print("🧪 Dry run: nothing will be posted and the log will not be written")
     print(f"📺 Monitoring channel: {CHANNEL_ID}")
     print(f"⏰ Age threshold: {AGE_THRESHOLD_SECONDS} seconds")
     print(f"🔄 Check interval: {CHECK_INTERVAL_HOURS} hours")
@@ -216,7 +254,9 @@ if __name__ == "__main__":
     while True:
         print(f"\n🚀 Running reminder check at {datetime.now().astimezone().strftime('%Y-%m-%d %H:%M')}")
         touch_heartbeat()
-        check_and_remind()
+        run_check()
+        if args.once:
+            break
 
         total_wait = int(CHECK_INTERVAL_HOURS * 60 * 60)  # Convert hours to seconds
         interval = 15 * 60  # 15 minutes in seconds
