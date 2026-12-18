@@ -10,10 +10,26 @@ from slack_sdk.errors import SlackApiError
 # === CONFIGURATION (loaded from environment variables) ===
 SLACK_BOT_TOKEN = os.environ.get("SLACK_BOT_TOKEN")
 CHANNEL_ID = os.environ.get("CHANNEL_ID")
-AGE_THRESHOLD_SECONDS = int(os.environ.get("AGE_THRESHOLD_SECONDS", "10800"))  # Default: 3 hours
+
+
+def _env_number(name, default, cast):
+    """Read a positive number from the environment; stop with a clear message if it is not one."""
+    raw = os.environ.get(name, "").strip() or default
+    try:
+        value = cast(raw)
+    except ValueError:
+        value = None
+    if value is None or not value > 0:
+        kind = "a whole number" if cast is int else "a number"
+        print(f"❌ {name} must be {kind} greater than zero, got {raw!r}")
+        sys.exit(1)
+    return value
+
+
+AGE_THRESHOLD_SECONDS = _env_number("AGE_THRESHOLD_SECONDS", "10800", int)  # Default: 3 hours
 REMINDER_LOG_FILE = os.environ.get("REMINDER_LOG_FILE", "/app/data/reminded_messages.json")
 HELPDESK_BOT_ID = os.environ.get("HELPDESK_BOT_ID")
-CHECK_INTERVAL_HOURS = float(os.environ.get("CHECK_INTERVAL_HOURS", "2"))  # Default: 2 hours
+CHECK_INTERVAL_HOURS = _env_number("CHECK_INTERVAL_HOURS", "2", float)  # Default: 2 hours
 HEARTBEAT_FILE = os.environ.get("HEARTBEAT_FILE", "/tmp/itsd-reminder.heartbeat")
 REMINDER_MESSAGE = os.environ.get(
     "REMINDER_MESSAGE",
@@ -79,10 +95,16 @@ def fetch_history(oldest):
             return messages
 
 
-def get_today_start_unix():
-    now = datetime.now(UTC)
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    return today_start.timestamp()
+def get_fetch_start_unix():
+    """Oldest message worth fetching: one threshold plus one check interval ago.
+
+    A message posted at T becomes eligible at T + threshold and is seen by the
+    next check, at most one interval later, so nothing older can still need a
+    reminder. This does not depend on the clock hour, so a ticket posted just
+    before midnight UTC is not lost.
+    """
+    window = AGE_THRESHOLD_SECONDS + int(CHECK_INTERVAL_HOURS * 3600)
+    return (datetime.now(UTC) - timedelta(seconds=window)).timestamp()
 
 
 def get_cutoff_unix(seconds_ago=AGE_THRESHOLD_SECONDS):
@@ -92,27 +114,40 @@ def get_cutoff_unix(seconds_ago=AGE_THRESHOLD_SECONDS):
 def load_reminded_messages():
     if not os.path.exists(REMINDER_LOG_FILE):
         return set()
-    with open(REMINDER_LOG_FILE, "r") as f:
-        try:
+    try:
+        with open(REMINDER_LOG_FILE, "r") as f:
             return set(json.load(f))
-        except json.JSONDecodeError:
-            return set()
+    except (json.JSONDecodeError, OSError) as e:
+        print(f"Could not read {REMINDER_LOG_FILE}, starting from an empty log: {e}")
+        return set()
 
 
 def save_reminded_messages(reminded):
-    with open(REMINDER_LOG_FILE, "w") as f:
-        json.dump(list(reminded), f)
+    """Write the log atomically (temp file, then rename); log and carry on if it cannot be written."""
+    tmp_path = f"{REMINDER_LOG_FILE}.tmp"
+    try:
+        with open(tmp_path, "w") as f:
+            json.dump(list(reminded), f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, REMINDER_LOG_FILE)
+    except OSError as e:
+        print(f"Could not save {REMINDER_LOG_FILE}: {e}. Carrying on; threads may be re-checked next run.")
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
 
 
 def check_and_remind():
-    today_start = get_today_start_unix()
+    fetch_start = get_fetch_start_unix()
     cutoff_time = get_cutoff_unix()
     reminded = load_reminded_messages()
 
     try:
         bot_user_id = get_bot_user_id()
 
-        for message in fetch_history(today_start):
+        for message in fetch_history(fetch_start):
             ts = float(message["ts"])
             thread_ts = message["ts"]
 
@@ -158,7 +193,7 @@ def check_and_remind():
                 client.chat_postMessage(
                     channel=CHANNEL_ID,
                     thread_ts=thread_ts,
-                    text=REMINDER_MESSAGE.format(user=user)
+                    text=REMINDER_MESSAGE.replace("{user}", user)
                 )
                 reminded.add(thread_ts)
             except SlackApiError as e:

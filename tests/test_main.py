@@ -61,3 +61,49 @@ def test_history_is_paginated(bot):
 def test_heartbeat_touched(bot):
     bot.touch_heartbeat()
     assert time.time() - os.path.getmtime(bot.HEARTBEAT_FILE) < 5
+
+
+def test_message_with_other_braces_does_not_crash(bot, monkeypatch):
+    monkeypatch.setattr(bot, "REMINDER_MESSAGE", "Hi <@{user}>, use {category} please {}")
+    ts = old_ts()
+    bot.client.conversations_history.return_value = {"messages": [{"ts": ts, "user": "U1"}]}
+    bot.client.conversations_replies.return_value = {"messages": [{"ts": ts, "user": "U1"}]}
+    bot.check_and_remind()
+    assert bot.client.chat_postMessage.call_args.kwargs["text"] == "Hi <@U1>, use {category} please {}"
+
+
+def test_unwritable_log_does_not_crash_the_check(bot, monkeypatch):
+    ts = old_ts()
+    bot.client.conversations_history.return_value = {"messages": [{"ts": ts, "user": "U1"}]}
+    bot.client.conversations_replies.return_value = {"messages": [{"ts": ts, "user": "U1"}]}
+    monkeypatch.setattr(bot, "REMINDER_LOG_FILE", "/nonexistent-dir/reminded.json")
+    bot.check_and_remind()
+    bot.client.chat_postMessage.assert_called_once()
+
+
+def test_log_is_written_atomically(bot, tmp_path):
+    bot.save_reminded_messages({"1.0", "2.0"})
+    assert sorted(bot.load_reminded_messages()) == ["1.0", "2.0"]
+    assert not (tmp_path / "reminded.json.tmp").exists()
+
+
+def test_fetch_window_reaches_back_threshold_plus_interval(bot):
+    start = bot.get_fetch_start_unix()
+    expected = time.time() - (bot.AGE_THRESHOLD_SECONDS + bot.CHECK_INTERVAL_HOURS * 3600)
+    assert abs(start - expected) < 5
+    bot.client.conversations_history.return_value = {"messages": []}
+    bot.check_and_remind()
+    sent = float(bot.client.conversations_history.call_args.kwargs["oldest"])
+    assert abs(sent - expected) < 5
+
+
+@pytest.mark.parametrize("name,value", [
+    ("AGE_THRESHOLD_SECONDS", "3h"),
+    ("CHECK_INTERVAL_HOURS", "soon"),
+    ("CHECK_INTERVAL_HOURS", "0"),
+])
+def test_bad_numeric_env_exits_naming_the_variable(bot, monkeypatch, capsys, name, value):
+    monkeypatch.setenv(name, value)
+    with pytest.raises(SystemExit):
+        importlib.reload(bot)
+    assert name in capsys.readouterr().out
