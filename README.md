@@ -61,7 +61,7 @@ You need Docker with Compose, a Slack app with a bot token, the ID of the channe
 
 | | Feature | What it does |
 |---|---|---|
-| 🔍 | Watches one channel | Reads today's top-level messages from the channel you name, every `CHECK_INTERVAL_HOURS` hours |
+| 🔍 | Watches one channel | Reads the recent top-level messages (the age threshold plus one check interval back) from the channel you name, every `CHECK_INTERVAL_HOURS` hours |
 | ⏰ | Waits before it nags | Only reminds when a message is older than `AGE_THRESHOLD_SECONDS`, so people get time to pick a category |
 | 🤖 | Respects the HelpDesk bot | Skips any thread the HelpDesk bot (`HELPDESK_BOT_ID`) has already replied to |
 | 🔄 | Never reminds twice | Skips threads where its own bot user already replied (matched on user ID, so changing `REMINDER_MESSAGE` never breaks it) and keeps a JSON log of reminded threads |
@@ -86,7 +86,7 @@ Each check, end to end:
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/reminder-loop-dark.svg">
   <img src="docs/assets/reminder-loop-light.svg" width="100%"
-       alt="Each check fetches today's channel messages, keeps top-level human messages older than the age threshold that are not yet logged, and asks whether the HelpDesk bot or this bot already replied. If not, it posts a reminder in the thread. Either way the thread is logged, then the bot sleeps until the next check.">
+       alt="Each check fetches the recent channel messages, keeps top-level human messages older than the age threshold that are not yet logged, and asks whether the HelpDesk bot or this bot already replied. If not, it posts a reminder in the thread. Either way the thread is logged, then the bot sleeps until the next check.">
 </picture>
 
 [docs/how-it-works.md](docs/how-it-works.md) has the details, including what the bot does not cover.
@@ -219,7 +219,7 @@ Symptoms and fixes are in [docs/troubleshooting.md](docs/troubleshooting.md). Th
 |---|---|
 | Container exits at start | The three required variables are set in `.env` |
 | `channel_not_found` in the log | `CHANNEL_ID` is right and the bot is invited to the channel |
-| No reminders appear | The message is older than `AGE_THRESHOLD_SECONDS`, was posted today (UTC), and has no HelpDesk bot reply |
+| No reminders appear | The message is older than `AGE_THRESHOLD_SECONDS`, was posted within the last threshold plus one check interval, and has no HelpDesk bot reply |
 | Container shows `unhealthy` | The loop has stopped touching the heartbeat; read `docker compose logs` |
 
 ---
