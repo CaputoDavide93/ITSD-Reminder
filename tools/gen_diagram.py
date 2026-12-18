@@ -272,7 +272,7 @@ def architecture(scheme):
 def reminder_loop(scheme):
     """One check, then the sleep that brings it round again."""
     k = Canvas(1180, 452, scheme,
-               "Each check fetches today's channel messages, keeps top-level human messages "
+               "Each check fetches the recent channel messages, keeps top-level human messages "
                "older than the age threshold that are not yet logged, and asks whether the "
                "HelpDesk bot or this bot already replied. If not, it posts a reminder in the "
                "thread. Either way the thread is logged, then the bot sleeps until the next check.")
@@ -285,7 +285,7 @@ def reminder_loop(scheme):
     b4 = (736, 180)
     b5 = (958, 198)
     k.add(
-        k.box(b1[0], y, b1[1], H, "Fetch Today's", ["channel messages,", "every page"], icon="search"),
+        k.box(b1[0], y, b1[1], H, "Fetch Recent", ["channel messages,", "every page"], icon="search"),
         k.box(b2[0], y, b2[1], H, "Filter Messages", ["top-level, from a person,", "older than 3 h, not logged"],
               icon="filter"),
         k.diamond(dx, cy, dw, dh, ["HelpDesk bot or", "this bot replied?"]),

@@ -6,7 +6,7 @@ Key facts:
 
 - Signal used: a reply in the ticket's thread from the HelpDesk bot (matched on its bot_id, set as HELPDESK_BOT_ID) means the ticket was processed. The bot never reads ticket categories.
 - No duplicate reminders: it skips threads where its own bot user already replied, and keeps a JSON log of reminded threads. Changing the reminder text does not break this.
-- Scope: one channel (CHANNEL_ID), messages posted since 00:00 UTC today, checked every 2 hours by default (CHECK_INTERVAL_HOURS).
+- Scope: one channel (CHANNEL_ID), messages posted within the last age threshold plus one check interval, checked every 2 hours by default (CHECK_INTERVAL_HOURS).
 - Settings: SLACK_BOT_TOKEN, CHANNEL_ID and HELPDESK_BOT_ID are required. AGE_THRESHOLD_SECONDS, CHECK_INTERVAL_HOURS, REMINDER_MESSAGE, REMINDER_LOG_FILE and HEARTBEAT_FILE are optional.
 - Slack permissions: channels:history and chat:write are the ones the code needs.
 - Health: the loop touches a heartbeat file and the container is unhealthy if the file is older than 30 minutes.
